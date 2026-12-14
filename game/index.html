@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Emberfall Tactics — turn-based squad battles</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: Georgia, 'Times New Roman', serif;
+    background: radial-gradient(1200px 700px at 30% 0%, #2c3a2e 0%, #141d16 55%, #0b110c 100%);
+    color: #f0e6cf; min-height: 100vh;
+    display: flex; align-items: center; justify-content: center;
+    padding: 14px;
+  }
+  #app { display: flex; gap: 16px; align-items: stretch; }
+  #board-wrap {
+    position: relative; border-radius: 12px; overflow: hidden;
+    box-shadow: 0 18px 50px rgba(0,0,0,.6), 0 0 0 3px #4a3a20, 0 0 0 5px #c9a24d;
+    line-height: 0;
+  }
+  #board { width: 816px; height: 612px; cursor: pointer; touch-action: none; }
+  #side {
+    width: 372px; display: flex; flex-direction: column; gap: 10px;
+    background: linear-gradient(180deg, rgba(46,38,24,.92), rgba(28,24,16,.95));
+    border: 2px solid #c9a24d; border-radius: 12px; padding: 14px 16px;
+    box-shadow: 0 18px 50px rgba(0,0,0,.55);
+  }
+  h1 { font-size: 30px; letter-spacing: 1px; color: #ffd97a;
+       text-shadow: 0 2px 0 #6b4a10, 0 4px 14px rgba(0,0,0,.6); }
+  h1 .sub { display: block; font-size: 13px; letter-spacing: 3px;
+            color: #cbb98a; text-transform: uppercase; margin-top: 2px; }
+  #map-name { font-size: 19px; color: #ffe9b0; margin-top: 2px; }
+  #map-sub { font-size: 13px; color: #bfae86; font-style: italic; }
+  #status-row { display: flex; gap: 8px; align-items: center; }
+  #turn-label { font-size: 20px; font-weight: bold; color: #fff3d6;
+    background: #3d2f16; border: 1px solid #c9a24d; border-radius: 8px;
+    padding: 4px 12px; }
+  .phase { font-size: 16px; font-weight: bold; border-radius: 8px; padding: 5px 12px; }
+  .phase.player { background: #1e4d2b; color: #b6ffc4; border: 1px solid #4caf6d; }
+  .phase.enemy { background: #5c1d16; color: #ffc4b6; border: 1px solid #c0503c; }
+  .phase.over { background: #6b5210; color: #ffe9a8; border: 1px solid #ffd97a; }
+  #army-counts { display: flex; gap: 8px; font-size: 14px; }
+  .army { flex: 1; text-align: center; border-radius: 8px; padding: 5px 0; font-weight: bold; }
+  .army.player { background: rgba(217,154,43,.22); color: #ffd97a; border: 1px solid #d99a2b; }
+  .army.enemy { background: rgba(178,58,46,.22); color: #ffb3a0; border: 1px solid #b23a2e; }
+  #unit-card {
+    background: rgba(0,0,0,.32); border: 1px solid rgba(201,162,77,.5);
+    border-radius: 10px; padding: 10px 12px; min-height: 118px;
+  }
+  .unit-head { display: flex; gap: 12px; align-items: center; }
+  .unit-head .glyph {
+    font-size: 34px; width: 54px; height: 54px; line-height: 54px; text-align: center;
+    border-radius: 50%; flex: none;
+  }
+  .unit-head.player .glyph { background: radial-gradient(circle at 35% 30%, #ffe9a8, #d99a2b);
+    color: #4a3205; border: 2px solid #7a5210; }
+  .unit-head.enemy .glyph { background: radial-gradient(circle at 35% 30%, #ffb3a0, #b23a2e);
+    color: #fff2ea; border: 2px solid #5e1a12; }
+  .unit-name { font-size: 21px; font-weight: bold; color: #fff3d6; }
+  .unit-blurb { font-size: 13px; color: #cbb98a; font-style: italic; }
+  .stat-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px 10px;
+    margin-top: 10px; font-size: 14px; color: #d8c99e; }
+  .stat-grid b { color: #fff; }
+  .terrain-note { margin-top: 7px; font-size: 13px; color: #a8d8a8; }
+  .unit-empty { font-size: 15px; line-height: 1.55; color: #d8c99e; padding: 6px 2px; }
+  #forecast {
+    display: none; background: linear-gradient(180deg, #4d1f16, #33130d);
+    border: 2px solid #ff9a7a; border-radius: 10px; padding: 10px 12px;
+  }
+  #forecast.show { display: block; }
+  .fc-title { font-size: 16px; font-weight: bold; color: #ffd0c0; margin-bottom: 6px; }
+  .fc-row { font-size: 15px; margin: 3px 0; color: #ffe9dd; }
+  .fc-row .dmg { color: #ffd34d; font-size: 18px; }
+  .fc-row .lethal { background: #c0392b; color: #fff; font-weight: bold;
+    border-radius: 5px; padding: 1px 7px; font-size: 12px; }
+  .fc-btns { display: flex; gap: 8px; margin-top: 9px; }
+  button {
+    font-family: inherit; font-size: 16px; font-weight: bold; cursor: pointer;
+    border-radius: 9px; padding: 9px 14px; border: 2px solid #c9a24d;
+    background: linear-gradient(180deg, #5a4620, #3d2f16); color: #ffe9b0;
+  }
+  button:hover:not(:disabled) { background: linear-gradient(180deg, #715a2a, #4a3a1c); }
+  button:disabled { opacity: .45; cursor: default; }
+  #fc-attack { background: linear-gradient(180deg, #c0392b, #7e241a);
+    border-color: #ffb3a0; color: #fff; flex: 1; }
+  #controls { display: flex; gap: 8px; }
+  #end-turn { flex: 1; font-size: 18px;
+    background: linear-gradient(180deg, #2e7d46, #1e4d2b);
+    border-color: #7ddba0; color: #eaffef; }
+  #wait-btn, #next-map { display: none; }
+  #wait-btn.show, #next-map.show { display: block; }
+  #next-map { background: linear-gradient(180deg, #d99a2b, #9a6a14);
+    border-color: #ffe9a8; color: #fff8e6; }
+  .map-row { display: flex; gap: 8px; }
+  .map-btn { flex: 1; font-size: 14px; padding: 7px 4px; }
+  #log {
+    flex: 1; min-height: 74px; overflow-y: auto; font-size: 13.5px;
+    line-height: 1.5; color: #cbb98a; background: rgba(0,0,0,.3);
+    border: 1px solid rgba(201,162,77,.35); border-radius: 10px; padding: 8px 11px;
+  }
+  .hint { font-size: 12.5px; color: #9d8c62; line-height: 1.5; }
+  #banner {
+    line-height: 1.25;
+    position: absolute; inset: 0; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; pointer-events: none;
+    opacity: 0; transition: opacity .25s; text-align: center;
+    background: radial-gradient(closest-side, rgba(10,14,10,.55), transparent);
+  }
+  #banner.show { opacity: 1; }
+  .banner-title { font-size: 58px; font-weight: bold; color: #ffd97a;
+    text-shadow: 0 3px 0 #6b4a10, 0 8px 30px rgba(0,0,0,.8); letter-spacing: 2px; }
+  .banner-sub { font-size: 24px; color: #fff3d6; text-shadow: 0 2px 10px rgba(0,0,0,.9); }
+  #title-card {
+    line-height: 1.25;
+    position: absolute; left: 0; right: 0; bottom: 0; display: none;
+    padding: 20px 28px 24px; text-align: center;
+    background: linear-gradient(180deg, transparent, rgba(8,12,8,.88) 38%);
+  }
+  #title-card.show { display: block; }
+  #title-card .t { font-size: 52px; font-weight: bold; color: #ffd97a;
+    letter-spacing: 3px; text-shadow: 0 3px 0 #6b4a10, 0 8px 30px rgba(0,0,0,.9); }
+  #title-card .s { font-size: 18px; color: #f0e6cf; margin: 4px 0 14px;
+    text-shadow: 0 2px 8px rgba(0,0,0,.9); }
+  #title-start { font-size: 20px; padding: 11px 34px;
+    background: linear-gradient(180deg, #d99a2b, #9a6a14);
+    border-color: #ffe9a8; color: #fff8e6; }
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="board-wrap">
+    <canvas id="board" width="816" height="612"></canvas>
+    <div id="banner"></div>
+    <div id="title-card">
+      <div class="t">EMBERFALL TACTICS</div>
+      <div class="s">Turn-based squad battles — outmaneuver, outrange, outlast.</div>
+      <button id="title-start">⚔ Begin Battle</button>
+    </div>
+  </div>
+  <div id="side">
+    <h1>Emberfall Tactics<span class="sub">Turn-based squad battles</span></h1>
+    <div>
+      <div id="map-name">Map 1 · Ember Ford</div>
+      <div id="map-sub"></div>
+    </div>
+    <div id="status-row">
+      <span id="turn-label">Turn 1</span>
+      <span id="phase-label" class="phase player">⚔ Your phase</span>
+    </div>
+    <div id="army-counts"></div>
+    <div id="unit-card"></div>
+    <div id="forecast"></div>
+    <div id="controls">
+      <button id="end-turn">End Turn ⏎</button>
+      <button id="wait-btn">Wait</button>
+      <button id="undo-btn" title="Undo move (Esc)">↩ Undo</button>
+    </div>
+    <button id="next-map">Next Map →</button>
+    <div class="map-row">
+      <button class="map-btn" data-map="0">1 · Ember Ford</button>
+      <button class="map-btn" data-map="1">2 · Thornwood</button>
+      <button class="map-btn" data-map="2">3 · Ashen Crown</button>
+    </div>
+    <div id="log"></div>
+    <div class="hint">
+      Click a golden unit → blue tiles move, red tiles are attack reach.
+      Click a pulsing enemy to see the damage forecast, then Attack.
+      Tab = next unit · Esc = undo · Enter = end turn.
+      <button id="restart" style="font-size:12px;padding:2px 9px;">↻ Restart</button>
+      <button id="sound" style="font-size:12px;padding:2px 9px;">🔊 Sound on</button>
+    </div>
+  </div>
+</div>
+<script src="src/rng.js"></script>
+<script src="src/maps.js"></script>
+<script src="src/engine.js"></script>
+<script src="src/ai.js"></script>
+<script src="src/render.js"></script>
+<script src="src/main.js"></script>
+</body>
+</html>
